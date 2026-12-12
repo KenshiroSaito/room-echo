@@ -71,8 +71,10 @@ export class ReferenceSim implements Sim {
   private readonly layerColumn: Uint8Array;
   private readonly layerRow: Uint8Array;
   private source: Point;
-  private readonly probeIndex: [number, number];
+  private probeIndex: [number, number];
   private readonly recording: [Float32Array, Float32Array];
+  /** The step at which the recording starts. */
+  private recordFrom = 0;
   private readonly energy: Float32Array;
   private energyRate: number;
 
@@ -174,9 +176,10 @@ export class ReferenceSim implements Sim {
       }
     }
 
-    if (this.stepCount < this.recording[0].length) {
-      this.recording[0][this.stepCount] = next[this.probeIndex[0]];
-      this.recording[1][this.stepCount] = next[this.probeIndex[1]];
+    const recordIndex = this.stepCount - this.recordFrom;
+    if (recordIndex >= 0 && recordIndex < this.recording[0].length) {
+      this.recording[0][recordIndex] = next[this.probeIndex[0]];
+      this.recording[1][recordIndex] = next[this.probeIndex[1]];
     }
 
     const rate = this.energyRate;
@@ -220,9 +223,21 @@ export class ReferenceSim implements Sim {
     this.energyRate = Math.fround(rate);
   }
 
-  async readRecording(): Promise<[Float32Array, Float32Array]> {
-    const n = Math.min(this.stepCount, this.recording[0].length);
-    return [this.recording[0].slice(0, n), this.recording[1].slice(0, n)];
+  setProbes(probes: [Point, Point]): void {
+    this.probeIndex = [probes[0].y * this.nx + probes[0].x, probes[1].y * this.nx + probes[1].x];
+  }
+
+  startRecording(): void {
+    this.recordFrom = this.stepCount;
+  }
+
+  get recordedSteps(): number {
+    return Math.min(Math.max(0, this.stepCount - this.recordFrom), this.recording[0].length);
+  }
+
+  async readRecording(from = 0): Promise<[Float32Array, Float32Array]> {
+    const n = this.recordedSteps;
+    return [this.recording[0].slice(from, n), this.recording[1].slice(from, n)];
   }
 
   async readField(): Promise<Float32Array> {

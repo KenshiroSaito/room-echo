@@ -1,10 +1,9 @@
-// Tools on the left (spec 10-room-echo 3): Wall, Erase, Source, and undo. The Listener tool
-// arrives with listening in M2.
+// Tools on the left (spec 10-room-echo 3): Wall, Erase, Source, Listener, and undo.
 
 import { useRoom, type Tool } from '../state/store';
 import { STRINGS } from '../strings';
 import controls from './controls.module.css';
-import { EraseIcon, RedoIcon, SourceIcon, UndoIcon, WallIcon } from './icons';
+import { EraseIcon, ListenerIcon, RedoIcon, SourceIcon, UndoIcon, WallIcon } from './icons';
 import styles from './Toolbar.module.css';
 
 const S = STRINGS.tools;
@@ -13,6 +12,7 @@ const TOOLS: { id: Tool; label: string; tip: string; Icon: typeof WallIcon }[] =
   { id: 'wall', label: S.wall, tip: S.wallTip, Icon: WallIcon },
   { id: 'erase', label: S.erase, tip: S.eraseTip, Icon: EraseIcon },
   { id: 'source', label: S.source, tip: S.sourceTip, Icon: SourceIcon },
+  { id: 'listener', label: S.listener, tip: S.listenerTip, Icon: ListenerIcon },
 ];
 
 export function Toolbar() {

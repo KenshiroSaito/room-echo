@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { formatGain, formatLength, formatSimTime, formatSlowdown } from '../sim/display';
+import { EAR_SPACING_CM, angleTowards, ears, type Listener } from '../sim/listener';
 import { WALL_MATERIALS, type WallMaterialId } from '../sim/materials';
 import {
   WALL_THICKNESS_CM,
@@ -17,6 +18,7 @@ import {
   type Vec,
   type Wall,
 } from '../sim/walls';
+import { useListen } from '../state/listen';
 import { useStats, type Stats } from '../state/stats';
 import { useRoom, type ScreenRect } from '../state/store';
 import { STRINGS } from '../strings';
@@ -68,7 +70,13 @@ interface Label {
 type Drag =
   | { kind: 'draw'; start: Vec; hit: number; moved: boolean; downX: number; downY: number }
   | { kind: 'erase'; before: Wall[]; last: Vec }
-  | { kind: 'source'; onMarker: boolean; moved: boolean; downX: number; downY: number };
+  | { kind: 'source'; onMarker: boolean; moved: boolean; downX: number; downY: number }
+  | { kind: 'listener'; part: 'head' | 'nose' };
+
+/** The head on screen [CSS px]: at least this big, whatever the zoom. */
+const HEAD_MIN_PX = 7;
+/** How far the nose reaches beyond the head [CSS px]. */
+const NOSE_PX = 7;
 
 interface Preview {
   start: Vec;
@@ -87,6 +95,7 @@ export function Stage() {
   const tool = useRoom((s) => s.tool);
   const material = useRoom((s) => s.material);
   const source = useRoom((s) => s.source);
+  const listener = useRoom((s) => s.listener);
   const sourceType = useRoom((s) => s.sourceType);
   const toneHz = useRoom((s) => s.toneHz);
   const clapCount = useRoom((s) => s.clapCount);
@@ -152,6 +161,12 @@ export function Stage() {
       drag.current = { kind: 'erase', before: state.walls, last: p };
       pending.current = [p];
       flushErase();
+    } else if (tool === 'listener') {
+      const head = headPx(state.listener);
+      const onNose = Math.hypot(e.clientX - head.nose[0], e.clientY - head.nose[1]) <= 9;
+      const onHead = Math.hypot(e.clientX - head.x, e.clientY - head.y) <= head.r + 4;
+      drag.current = { kind: 'listener', part: onNose ? 'nose' : 'head' };
+      if (!onNose && !onHead) state.moveListener(p);
     } else {
       const [sx, sy] = toPx(state.source);
       const onMarker = Math.hypot(e.clientX - sx, e.clientY - sy) <= SOURCE_HIT_PX;
@@ -186,6 +201,10 @@ export function Stage() {
     } else if (d.kind === 'erase') {
       pending.current.push(p);
       if (!frame.current) frame.current = requestAnimationFrame(() => flushErase());
+    } else if (d.kind === 'listener') {
+      const [x, y] = state.listener;
+      if (d.part === 'nose') state.turnListener(angleTowards([x, y], p));
+      else state.moveListener(p);
     } else {
       if (!d.moved && Math.hypot(e.clientX - d.downX, e.clientY - d.downY) < DRAG_PX) return;
       d.moved = true;
@@ -212,9 +231,21 @@ export function Stage() {
       cancelAnimationFrame(frame.current);
       flushErase(d);
       state.commitWalls(d.before);
-    } else if (d.onMarker && !d.moved && state.sourceType === 'clap') {
+    } else if (d.kind === 'source' && d.onMarker && !d.moved && state.sourceType === 'clap') {
       state.clap(undefined, true);
     }
+  };
+
+  /** The listener's head, ears and nose on screen. */
+  const headPx = (l: Listener) => {
+    const [x, y] = toPx([l[0], l[1]]);
+    const [left, right] = ears(l).map(toPx);
+    const r = Math.max(HEAD_MIN_PX, (EAR_SPACING_CM / 2) * scale + 1);
+    const a = (l[2] * Math.PI) / 180;
+    const nose: Vec = [x + Math.cos(a) * (r + NOSE_PX), y + Math.sin(a) * (r + NOSE_PX)];
+    const side: Vec = [Math.cos(a + Math.PI / 2) * 3.5, Math.sin(a + Math.PI / 2) * 3.5];
+    const base: Vec = [x + Math.cos(a) * r, y + Math.sin(a) * r];
+    return { x, y, r, left, right, nose, side, base };
   };
 
   const labels = useMemo(() => {
@@ -269,13 +300,16 @@ export function Stage() {
   if (!stage) return null;
 
   const [sx, sy] = toPx(source);
+  const head = headPx(listener);
   const thicknessPx = WALL_THICKNESS_CM * scale;
   const cursor =
     tool === 'wall'
       ? styles.drawCursor
       : tool === 'erase'
         ? styles.eraseCursor
-        : styles.sourceCursor;
+        : tool === 'listener'
+          ? styles.listenerCursor
+          : styles.sourceCursor;
 
   return (
     <div
@@ -333,6 +367,15 @@ export function Stage() {
         <circle key={clapCount} cx={sx} cy={sy} r={7} className={styles.ring} />
         <circle cx={sx} cy={sy} r={7} className={styles.source} />
         <circle cx={sx} cy={sy} r={2.5} className={styles.sourceDot} />
+        <g className={tool === 'listener' ? styles.listenerActive : styles.listener}>
+          <path
+            d={`M ${head.base[0] + head.side[0]} ${head.base[1] + head.side[1]} L ${head.nose[0]} ${head.nose[1]} L ${head.base[0] - head.side[0]} ${head.base[1] - head.side[1]} Z`}
+            className={styles.nose}
+          />
+          <circle cx={head.x} cy={head.y} r={head.r} className={styles.head} />
+          <circle cx={head.left[0]} cy={head.left[1]} r={2.2} className={styles.ear} />
+          <circle cx={head.right[0]} cy={head.right[1]} r={2.2} className={styles.ear} />
+        </g>
       </svg>
 
       {labels.map((label) => (
@@ -370,6 +413,7 @@ export function Stage() {
 
       <Readout stage={stage} />
       <Hint stage={stage} />
+      <RecordingProgress stage={stage} />
       {view === 'energy' && <EnergyScale stage={stage} />}
     </div>
   );
@@ -410,6 +454,38 @@ function Readout({ stage }: { stage: ScreenRect }) {
     >
       <span ref={time} />
       <span ref={gain} className={styles.gain} />
+    </div>
+  );
+}
+
+/** Progress ring and "Recording the room… 37%" in the middle of the picture (spec 4.6). */
+function RecordingProgress({ stage }: { stage: ScreenRect }) {
+  const status = useListen((s) => s.status);
+  const progress = useListen((s) => s.progress);
+  if (status !== 'recording' && status !== 'analysing') return null;
+  const percent = Math.round(progress * 100);
+  const r = 22;
+  const length = 2 * Math.PI * r;
+  return (
+    <div
+      className={styles.recording}
+      style={{ left: stage.x + stage.width / 2, top: stage.y + stage.height / 2 }}
+      role="status"
+    >
+      <svg width={56} height={56} viewBox="0 0 56 56" aria-hidden="true">
+        <circle cx={28} cy={28} r={r} className={styles.ringTrack} />
+        <circle
+          cx={28}
+          cy={28}
+          r={r}
+          className={styles.ringValue}
+          strokeDasharray={`${length * progress} ${length}`}
+          transform="rotate(-90 28 28)"
+        />
+      </svg>
+      <span>
+        {status === 'recording' ? STRINGS.listen.recording(percent) : STRINGS.listen.analysing}
+      </span>
     </div>
   );
 }

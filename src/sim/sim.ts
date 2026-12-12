@@ -34,9 +34,12 @@ export interface SimSetup {
   absorber: Absorber;
   /** Cell at the centre of the source. */
   source: Point;
-  /** Two cells whose pressure is recorded every step (the listener's ears from M2 on). */
+  /** Two cells whose pressure is recorded every step: the listener's ears. */
   probes: [Point, Point];
-  /** The first `recordCapacity` steps are recorded. 0 turns recording off. */
+  /**
+   * Room for this many recorded steps. Recording starts at step 0, or again at
+   * startRecording(), and stops when the room is full. 0 turns recording off.
+   */
   recordCapacity: number;
   /**
    * Weight of the newest step in the running average of p² that the Energy view shows
@@ -64,8 +67,17 @@ export interface Sim {
   setSource(source: Point): void;
   /** Change the weight of the running average of p². 0 freezes it. */
   setEnergyRate(rate: number): void;
-  /** The pressure recorded at the two probes, one value per recorded step. */
-  readRecording(): Promise<[Float32Array, Float32Array]>;
+  /** Move the two recorded cells (the listener moved or turned). */
+  setProbes(probes: [Point, Point]): void;
+  /** Record again from the start of the buffer, beginning with the next step. */
+  startRecording(): void;
+  /** Steps recorded since recording started, at most recordCapacity. */
+  readonly recordedSteps: number;
+  /**
+   * The pressure recorded at the two probes, one value per recorded step, from step `from` of
+   * the recording to the last one recorded. Reading part of it while recording is fine.
+   */
+  readRecording(from?: number): Promise<[Float32Array, Float32Array]>;
   /** The current pressure field, row by row. */
   readField(): Promise<Float32Array>;
   /** The running average of p², row by row. */

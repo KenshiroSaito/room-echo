@@ -6,7 +6,7 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
   height: 96px;
   padding: 0 20px;
   box-sizing: border-box;
@@ -20,20 +20,30 @@
 
 /* Fixed width, so switching Clap and Tone does not move the speed control. */
 .sourceDetail {
-  width: 380px;
+  flex: none;
+  width: 300px;
 }
 
 .toneSlider {
-  width: 150px;
+  width: 90px;
 }
 
 .speed {
-  width: 340px;
+  flex: none;
+  width: 250px;
 }
 
 .speedValue {
   flex: none;
   width: 92px;
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 12px 0;
+  background: var(--grid);
 }
 
 .play {

@@ -53,7 +53,7 @@
 }
 
 .section {
-  padding: 12px 0;
+  padding: 10px 0;
   border-top: 1px solid var(--grid);
 }
 
@@ -84,16 +84,17 @@
 }
 
 .materials {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 4px;
 }
 
 .material {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 13px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -141,4 +142,42 @@
 .check:has(input:disabled) {
   color: var(--text-3);
   cursor: default;
+}
+
+.listenButton {
+  width: 100%;
+}
+
+.listening {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.soundSelect {
+  flex: 1;
+  width: auto;
+}
+
+.playButton {
+  min-width: 72px;
+}
+
+.warning {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--text-1);
+  font-size: var(--size-note);
+}
+
+.warningIcon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
 }

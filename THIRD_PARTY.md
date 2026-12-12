@@ -1,6 +1,19 @@
 # Third-party data
 
-The site bundles no third-party files: no images, audio, models or fonts. The only outside material is a set of published absorption coefficients. They are written into `src/sim/materials.ts` as numbers, with the source of every value. No document is copied.
+The site bundles one third-party file, the recording of a spoken phrase (below). No images, models or fonts come from outside. The other outside material is a set of published absorption coefficients, written into `src/sim/materials.ts` as numbers with the source of every value; no document is copied.
+
+The clap, snare and guitar the listening plays are synthesized by `src/audio/sounds.ts` and carry no third-party rights.
+
+## Recording: the spoken phrase
+
+| Item       | Details                                                                                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File       | `public/sounds/voice-this-is-a-test-sentence.wav` (unchanged copy)                                                                                                                                                        |
+| What       | An English speaker saying "This is a test sentence", 2.33 s, 48 kHz, 16-bit mono                                                                                                                                          |
+| Source     | Wikimedia Commons, [File:LL-Q1860 (eng)-Foobarista2-this is a test sentence.wav](<https://commons.wikimedia.org/wiki/File:LL-Q1860_(eng)-Foobarista2-this_is_a_test_sentence.wav>), recorded for the Lingua Libre project |
+| Author     | Foobarista2 (speaker and recorder)                                                                                                                                                                                        |
+| License    | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain dedication); no attribution required                                                                                                         |
+| Downloaded | 2026-12-11; SHA-256 `f005448d195eaca414c6dc227e8bce87a23b0a8fffdba70e7d321920a69b6eaf`                                                                                                                                    |
 
 ## Absorption coefficients
 
