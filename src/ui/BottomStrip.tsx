@@ -1,5 +1,5 @@
-// Bottom strip (spec 10-room-echo 3): source type, tone frequency, display speed and play/pause.
-// The response waveform and RT60 on its right arrive with listening in M2.
+// Bottom strip (spec 10-room-echo 3): source type, tone frequency, display speed and play/pause
+// on the left; the response at the listener, its decay and RT60 on the right.
 
 import { useState } from 'react';
 import { SLOWDOWNS, formatSlowdown } from '../sim/display';
@@ -8,6 +8,7 @@ import { useRoom } from '../state/store';
 import { STRINGS } from '../strings';
 import controls from './controls.module.css';
 import { PauseIcon, PlayIcon } from './icons';
+import { ResponseStrip } from './ResponseStrip';
 import styles from './BottomStrip.module.css';
 
 const S = STRINGS.strip;
@@ -89,6 +90,9 @@ export function BottomStrip() {
           {playing ? <PauseIcon size={16} /> : <PlayIcon size={16} />}
         </button>
       </div>
+
+      <div className={styles.divider} />
+      <ResponseStrip />
     </footer>
   );
 }

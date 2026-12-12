@@ -19,6 +19,10 @@
   cursor: pointer;
 }
 
+.listenerCursor {
+  cursor: move;
+}
+
 .svg {
   position: absolute;
   inset: 0;
@@ -192,4 +196,61 @@
     var(--seq-5)
   );
   box-shadow: 0 0 0 1px var(--grid);
+}
+
+/* The listening position: a head, two ear dots (where the sound is recorded) and a nose. */
+.listener,
+.listenerActive {
+  pointer-events: none;
+}
+
+.head {
+  fill: color-mix(in srgb, var(--canvas) 55%, transparent);
+  stroke: var(--text-1);
+  stroke-width: 1.6;
+}
+
+.listener .head {
+  stroke: var(--text-2);
+}
+
+.nose {
+  fill: var(--text-1);
+}
+
+.listener .nose {
+  fill: var(--text-2);
+}
+
+.ear {
+  fill: var(--text-1);
+}
+
+.recording {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translate(-50%, -50%);
+  padding: 14px 18px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--grid);
+  stroke-width: 4;
+}
+
+.ringValue {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dasharray 150ms ease-out;
 }

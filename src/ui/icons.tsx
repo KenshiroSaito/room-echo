@@ -54,6 +54,17 @@ export function SourceIcon(props: IconProps) {
   );
 }
 
+export function ListenerIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="10" cy="11" r="5.5" />
+      <path d="M10 2.5 L12.2 5.8 L7.8 5.8 Z" fill="currentColor" />
+      <circle cx="4.5" cy="11" r="1.3" fill="currentColor" />
+      <circle cx="15.5" cy="11" r="1.3" fill="currentColor" />
+    </Svg>
+  );
+}
+
 export function UndoIcon(props: IconProps) {
   return (
     <Svg {...props}>

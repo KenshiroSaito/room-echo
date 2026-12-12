@@ -272,9 +272,12 @@ The 2D computation has no floor or ceiling, so as-is the reverberation would be 
 
 ### 5.7 Recording the response
 
-- Every step, write the pressure at the listening position's left and right ears (two cells 17 cm apart) to a buffer on the GPU. Read it back to the CPU only once, at the end of recording.
+- Every step, write the pressure at the listening position's left and right ears (two cells 17 cm apart) to a buffer on the GPU. Read it back to the CPU in pieces of 4,800 steps (0.1 s, 38 KB): the waveform is drawn as recording progresses (4.5), and the −60 dB stop needs the decay as it happens. (Before M2 the spec said to read it back only once, at the end.)
 - The default length is 1.0 s (48,000 steps). Stop early once the energy drops −60 dB from its maximum. The cap is 2.0 s.
-- During recording, the display source and Tone are stopped.
+  - M2: the energy is that of the recording's first difference, in windows of 25 ms. The raw 2D recording carries a slow low tail, so its energy reaches −60 dB about twice as late as the corrected response's: 1.6–1.9 s instead of 0.5–0.95 s in the bedroom. The difference reaches −60 dB at exactly the same time as the corrected response.
+  - M2: the last 50 ms of a recording are faded out before calibration, so the cut through the slow tail does not pass through the filter as a click.
+- During recording, the display source and Tone are stopped. M2: the Energy view's running average is switched off too (it is not needed, and the steps run faster without it).
+- The left and right ears are 8.5 cm either side of the centre of the head, across the direction it faces.
 
 ### 5.8 Correcting the response
 
@@ -286,6 +289,15 @@ In a 2D computation, even a sharp pulse produces a received waveform with a trai
 
 Calibration is done once, at development time. Redo it if the grid spacing changes.
 
+Fixed in M2 (`scripts/calibrate.ts`, `src/sim/recording.ts`, `src/sim/calibration.ts`):
+
+- The recording pulse is played into the source as it is (not differentiated). The target is the pulse delayed by the travel time to the recording point, so the filter carries no net delay and the corrected response keeps the real arrival times.
+- C = T·R* / (|R|² + ε·max|R|²) with ε = 1e-6, faded out below 20 Hz and between 4.0 and 4.6 kHz. The division is used from 20 Hz rather than from 200 Hz: the 2D response grows towards low frequencies, so nothing is near 0 there, and the bass of the room is kept.
+- ε = 1e-4 was too strong: the 2D response falls by 3 dB per octave and is 34 dB lower at 4 kHz than at low frequencies, so the regularization took 3.9 dB off at 4 kHz.
+- The filter has 4,096 taps, 256 of them before time 0, and is stored as base64.
+- Measured flatness after calibration, 200 Hz–4 kHz: ±0.08 dB at 0.5, 1 and 2 m on axis, ±0.30 dB at 1 m at 45° (CPU reference). The level follows the 2D law, 1/√r (+3.0, 0, −3.0 dB).
+- A free-field response 1 m away becomes the pulse itself, so convolving a sound with a corrected response plays it at the level it would have 1 m away in free field.
+
 ### 5.9 Listening
 
 - Audio is handled with Web Audio. The `AudioContext` is created at 48 kHz.
@@ -295,6 +307,16 @@ Calibration is done once, at development time. Redo it if the grid spacing chang
 - Make the high-band fill-in switchable, and decide the default by listening comparisons in M2.
 - Place a limiter (`DynamicsCompressorNode`) just before the output.
 - Source sounds: bundle four — a clap, a snare, a short spoken phrase, and a guitar. Make them myself or use only CC0 sounds. With "Your mic," a 3-second recording from the microphone can also be used.
+
+Fixed in M2 (`src/sim/response.ts`, `src/audio/`):
+
+- The split is done on the impulse responses, not on the sound: each ear hears lowpass(corrected response) + highpass(synthesized response), with complementary raised-cosine weights from 2.8 to 4.4 kHz. One convolution of the source sound with that sum is the same as two bands convolved and added, and switching the fill-in only swaps the response. In free field at 1 m the joined response is flat within ±1.5 dB from 100 Hz to 10 kHz.
+- The synthesized direct sound is not computed from geometry. Its level is measured from the corrected response's 2–4 kHz band around the direct arrival (±1 ms), relative to the pulse's own energy in that band. A wall between the source and the listener then weakens the high band too (criterion 3), not only the low one. In free field it follows 1/√r (1.0 at 1 m, 0.71 at 2 m).
+- The noise starts after the direct sound, at the level that holds the computed 2–4 kHz band's late energy, and decays 1 / 0.8 times as fast.
+- The three paths "Dry", "This room" and "Snapshot" run all the time; switching moves their gains with a 15 ms time constant.
+- Every source sound is scaled to a peak of 0.5. The limiter is the compressor (threshold −6 dB, ratio 20, attack 2 ms, release 150 ms) followed by a waveshaper that passes everything below 0.9 unchanged and bends the rest smoothly towards 1.0. With the compressor alone, a guitar in the tiled bedroom still peaked at 1.03.
+- The clap, snare and guitar are synthesized (`src/audio/sounds.ts`). The spoken phrase is a CC0 recording from Wikimedia Commons ("This is a test sentence", `THIRD_PARTY.md`).
+- The analysis (calibration, decay, the listening responses with and without the fill-in) runs in a Web Worker, so the picture keeps moving. Its first run in a fresh page is slow while the code is not yet optimized (2 s on a quiet page, more on a busy one), so the worker gets a warm-up job of a typical length when the first recording starts. Sent when the page opened, the warm-up took the first seconds' display from 53 down to 42 frames per second on a busy machine.
 
 ## 6. Structure
 
@@ -309,21 +331,29 @@ src/
     materials.ts       Material table with sourced band values, α → β
     display.ts         Automatic gain, display speed, readout text
     sources.ts         Source signals and weights
-    analysis.ts        FFT, peak detection
+    analysis.ts        FFT (with reusable work arrays), peak detection
     experiments.ts     Scenes that check M0's "Done when" criteria (shared by the reference and GPU versions)
     rng.ts             Seeded random numbers
-    ir.ts              Calibration filter, band splitting, decay curve, RT60 (M2)
+    ir.ts              Convolution, calibration filter design, band-pass, decay curve, RT60
+    recording.ts       Recording pulse and lengths, the calibration filter and applying it
+    calibration.ts     The calibration filter (generated by scripts/calibrate.ts)
+    response.ts        From a raw recording to the responses heard: the high band, the crossover
+    listener.ts        The listening position and its two ears
   gpu/
     solver.ts          WebGPU computation
     render.ts          Display (Wave, Relief, Energy), loudest-cell search for the gain
     shaders/*.wgsl     step (update rule), edit (wall changes), view, reduce
     fallback/          WebGL2 version (display only)
   bench/               Measurement page (/bench)
-  app/engine.ts        Display loop: follows the store, steps the solver, draws (M1)
-  audio/engine.ts      Playback, convolution, recording
+  app/engine.ts        Display loop and recording: follows the store, steps the solver, draws
+  app/analysis.worker.ts  The response analysis, off the main thread
+  audio/engine.ts      The listening graph: three paths, crossfades, limiter
+  audio/player.ts      The AudioContext, source sounds, microphone
+  audio/sounds.ts      Synthesized clap, snare and guitar
   ui/                  React components
-  state/               store.ts, stats.ts, defaultScene.ts, url.ts (M3)
+  state/               store.ts, stats.ts, listen.ts, defaultScene.ts, url.ts (M3)
 public/presets/*.json  Prepared rooms
+public/sounds/         The CC0 recording of the spoken phrase
 ```
 
 Data flow:
@@ -427,6 +457,21 @@ Done when:
 4. "Dry," "This room," and "Snapshot" can be switched without stopping the sound.
 5. The sound doesn't clip (the limiter is working).
 
+Results (2026-12-11, Apple M3, Chrome 158; details in `docs/measurements.md`):
+
+| Criterion | Measured | Verdict |
+|---|---|---|
+| 1 Free-field response ±3 dB at 0.5, 1, 2 m | ±0.08 dB at all three on the GPU (±0.06–0.08 on the CPU reference); levels follow 1/√r | Met |
+| 2 Tile vs. carpet | RT60 0.81 s vs. 0.40 s in the bedroom. To be confirmed by ear | Met by measurement |
+| 3 A wall weakens the direct sound | −57 dB in the computed band, −52 dB in the synthesized band (2 m apart, 2 m concrete wall halfway) | Met |
+| 4 Switching without stopping | The same sound keeps playing through Dry, Snapshot and This room; the level at a switch keeps half or more of its neighbours' | Met |
+| 5 No clipping | Peaks 0.82–0.95 with the limiter, up to 1.50 without | Met |
+
+Notes:
+
+- Criterion 1 is the shape of the response (its spread about its own mean). The level falls with distance as 1/√r, the 2D law; real rooms fall as 1/r. Section 8 states it.
+- Still to decide by ear (spec 5.9): the default of the high-band fill-in. It is on for now.
+
 ### M3 Finishing
 
 What to build: six prepared rooms (Empty box, Bedroom, Bathroom, Tatami room, Long corridor, Two rooms with a door), Tour, Explain, URL sharing, an image underlay (load a floor-plan image, click two points and enter the real distance, then trace), mobile support, the WebGL2 fallback display, launch.
@@ -441,6 +486,7 @@ Done when:
 
 - The computation is 2D, with no reflections off the ceiling and floor. The floor and ceiling are approximated as uniform damping.
 - It computes correctly only up to about 4 kHz. Higher frequencies are filled in with synthesized reverberation.
+- Sound fades with distance as it does in 2D (as 1/√r), more slowly than in a real room (as 1/r). (Added in M2.)
 - Wall absorption is represented by a single value independent of frequency.
 - Sound transmitted through walls is not computed.
 - Results are approximate and don't match measurements of real rooms.

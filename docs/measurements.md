@@ -295,3 +295,98 @@ GPU against the CPU reference, criterion 4's scene with a wall edit at step 500 
 5. **60 fps at M is not decided by the app on this machine.** The app's own work is about 5 ms of GPU and 1 ms of main thread per frame, but even an empty WebGPU page drops to 56–58 fps here.
 6. **"Diagonal pattern"** (criterion 4) is read as the (1, 1) mode: diagonal in the Wave view (opposite corners in phase), four bright corners with a dark cross in the Energy view.
 7. **Criterion 1 needs a person**: the script shows that 10 drags make a 10-wall plan with closed corners, but the 5 minutes are for a human to confirm.
+
+## M2 Listen (2026-12-11)
+
+### Conditions
+
+| Item | Details |
+|---|---|
+| Device | Apple M3 (8-core CPU, 10-core GPU), macOS 27.2.1 |
+| Browser | Google Chrome 158.0.8127.108, launched headless from Playwright 1.65.1, window 1280 × 900 at device pixel ratio 1 |
+| GPU | WebGPU adapter `apple / metal-3` |
+| Reference implementation and scripts | Node 24.11.1 |
+| Load | Heavy: load average 4–6 most of the day, up to 17 during the last runs. Times below are slower than on an idle device |
+
+How to reproduce: `pnpm tsx scripts/calibrate.ts` (calibration), `pnpm test` (criterion 1 on the reference), `pnpm test:e2e` (criteria 1–5 on the GPU; values in `test-results/listen-results.json`, images `docs/screenshots/m2-*.png`).
+
+### Done-when criteria
+
+| Criterion | Measured | Verdict |
+|---|---|---|
+| 1 Free-field response within ±3 dB, 200 Hz–4 kHz, at 0.5, 1 and 2 m | GPU, through the app's recording and calibration: ±0.07, ±0.08, ±0.08 dB. Levels +2.92, −0.07, −3.11 dB, following the 2D law 1/√r (+3.0, 0, −3.0). CPU reference: ±0.06, ±0.07, ±0.08 dB on axis, ±0.30 dB at 1 m at 45° | Met |
+| 2 Tile and carpet floors give different RT60 and sound different | Bedroom (3.8 × 3.2 m, plasterboard and glass, door open): RT60 0.81 s with tile, 0.40 s with carpet (wood 0.74 s). Whether they sound different is for a person to confirm | Met by measurement |
+| 3 A wall between source and listener weakens the direct sound | Source and listener 2 m apart, a 2 m concrete wall halfway: the direct sound's peak in the computed band falls from 0.113 to 0.00016 (−57 dB); the synthesized band's direct sound from 0.70 to 0.0017 (−52 dB) | Met |
+| 4 Dry, This room and Snapshot switch without stopping the sound | Playing the guitar and clicking Dry, Snapshot, This room: the same sound keeps playing (same start time, still playing). Rendered offline with switches at 1 s and 2 s: no 20 ms window falls silent; the quietest window at a switch keeps 0.51 and 0.64 of its neighbours' level | Met |
+| 5 The sound doesn't clip | Tiled bedroom, repeated sounds, 5 s rendered offline. Peak with the limiter: clap 0.82, snare 0.95, guitar 0.94. Without it: 0.73, 1.46, 1.50 | Met |
+
+### Calibration (spec 5.8, `scripts/calibrate.ts`)
+
+Free field, 340 × 300 cells, the recording pulse (windowed sinc, 4 kHz, 129 taps) played into the source as it is, 8,192 steps.
+
+| Regularization ε | Corrected / pulse at 1 m: 200 Hz · 1 kHz · 2 kHz · 3.5 kHz · 4 kHz [dB] |
+|---|---|
+| 1e-4 | +0.02 · −0.24 · −0.49 · −1.10 · −3.94 |
+| 1e-6 (adopted) | +0.07 · −0.01 · −0.01 · 0.00 · −0.03 |
+| 1e-8 | +0.12 · −0.02 · 0.00 · +0.02 · +0.02 |
+
+The response before calibration falls by 3 dB per octave (the 2D Green's function): −13.5 dB at 200 Hz, −20.5 at 1 kHz, −33.8 at 4 kHz (including the pulse's −6 dB there). At ε = 1e-4 the regularization therefore cut the top of the band.
+
+| Position (ε = 1e-6) | Spread about the mean, 200 Hz–4 kHz | Mean level (2D law) |
+|---|---|---|
+| 0.5 m on axis | −0.06 … +0.04 dB | +3.00 dB (+3.01) |
+| 1 m on axis | −0.07 … +0.07 dB | −0.01 dB (0.00) |
+| 2 m on axis | −0.07 … +0.08 dB | −3.02 dB (−3.01) |
+| 1 m at 45° | −0.20 … +0.30 dB | +0.18 dB (+0.02) |
+
+The 45° position, off the axis the calibration was made on, shows the grid's direction dependence: 0.3 dB.
+
+### Recording (spec 5.7)
+
+When to stop: time for the energy (25 ms windows, both ears) to fall 60 dB below its maximum, measured on the same recordings.
+
+| Bedroom floor | Raw recording | First difference of the recording (adopted) | Corrected response |
+|---|---|---|---|
+| Wood | 1.63 s | 0.85 s | 0.85 s |
+| Tile | 1.60 s | 0.95 s | 0.95 s |
+| Carpet | 1.90 s | 0.47 s | 0.47 s |
+
+Fading out the last 50 ms before calibration did not change RT60 (0.743 / 0.809 / 0.399 s before and after).
+
+Speed while recording at size M: 4,900–6,100 steps per second with the Energy average switched off (3,800–5,100 with it on), against 6,300–7,800 for the bare solver on `/bench/`. The picture is still drawn after every batch of 512 steps. Recording the bedroom took 4–8 s in quieter moments and up to 18 s under the heaviest load.
+
+### Analysis of a recording (spec 5.8, 5.9)
+
+| Where it ran | First run in a fresh page | Later runs |
+|---|---|---|
+| Node 24 (40,800 samples) | 232 ms | 125 ms |
+| Browser main thread, quiet page | 2,274 ms | 289–352 ms |
+| Browser worker, quiet page | 3,248 ms after a short warm-up | 309–519 ms |
+| Browser worker, inside the app, busy machine | 2.9–14 s | 0.5–0.7 s |
+
+- **Why the first run is slow**: a profile of the first run showed 1.45 s of garbage collection and the FFT and convolution running before the code was optimized.
+- **What was changed**:
+  - The FFT now takes its twiddle factors from a table (52 → 12 ms for 262,144 points).
+  - Work arrays are reused.
+  - The per-bin and per-sample loops avoid `Math.cos` and `Math.exp` where the value is constant.
+  - The analysis runs in a Web Worker, so the picture keeps 60 frames per second meanwhile.
+  - A warm-up job of a typical length is sent when the first recording starts. Sent when the page opened, it took the display from 53 down to 42 frames per second on the busy machine, and M1's criterion 5 failed.
+
+### M1 and M0 checks with the M2 code
+
+| Check | Result |
+|---|---|
+| M1 criteria 1–4 (`e2e/app.spec.ts`) | Met as in M1 |
+| M1 criterion 5, size M | 52.4 fps against 51.7 fps for an empty WebGPU page (load average 17); 0 frames waited for the GPU; GPU time 4.7 ms per frame |
+| M0 criterion 4, GPU vs reference (now with a wall edit) | 2.3e-6 of peak, energy 2.6e-6 |
+| M0 speed (`/bench/`, busy machine) | S 13,433 · M 6,258 · L 2,527 steps per second |
+
+### Where the spec's estimates were wrong (M2)
+
+1. **"Read the recording back only once, at the end"** (5.7) conflicts with drawing the waveform as it grows (4.5) and with stopping at −60 dB. It is read back every 0.1 s.
+2. **The −60 dB stop needs the first difference.** On the raw 2D recording it came twice as late as on the corrected response.
+3. **The calibration's division from 200 Hz up** (5.8) was widened to 20 Hz, so the room's bass is kept; the 2D response has no zero there. The regularization had to be weak (1e-6).
+4. **The synthesized band's direct sound** (5.9) is measured from the computed response, not from geometry, so walls block it too.
+5. **A DynamicsCompressorNode alone is not a limiter** (5.9): peaks of 1.03 got through. A waveshaper after it makes 1.0 a hard ceiling.
+6. **The analysis takes seconds the first time** in a browser, though 0.1–0.2 s in Node; it runs in a worker.
+7. **By ear**: the default of the high-band fill-in (5.9) and whether tile and carpet sound different (criterion 2) need a person to listen. The fill-in is on for now.

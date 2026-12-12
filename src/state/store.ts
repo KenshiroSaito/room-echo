@@ -9,9 +9,10 @@ import type { FloorMaterialId, WallMaterialId } from '../sim/materials';
 import { TONE_MAX_HZ, TONE_MIN_HZ } from '../sim/sources';
 import { CELL_CM, centreShift, clampToDomain, recentre, type Vec, type Wall } from '../sim/walls';
 import type { ViewMode } from '../gpu/render';
+import type { Listener } from '../sim/listener';
 import { bedroom } from './defaultScene';
 
-export type Tool = 'wall' | 'erase' | 'source';
+export type Tool = 'wall' | 'erase' | 'source' | 'listener';
 export type SourceType = 'clap' | 'tone';
 
 /** A rectangle in CSS pixels. */
@@ -32,6 +33,7 @@ export interface RoomState {
   walls: Wall[];
   floor: FloorMaterialId;
   source: Vec;
+  listener: Listener;
 
   tool: Tool;
   /** Material of the next wall drawn. */
@@ -82,6 +84,8 @@ export interface RoomState {
   redo(): void;
 
   moveSource(p: Vec): void;
+  moveListener(p: Vec): void;
+  turnListener(angle: number): void;
   /** Clap at the source, or move the source to `at` first. */
   clap(at?: Vec, byVisitor?: boolean): void;
 }
@@ -136,12 +140,21 @@ export const useRoom = create<RoomState>()((set, get) => {
         size,
         SOURCE_MARGIN_CM,
       );
+      const listener: Listener = [
+        ...clampToDomain(
+          [state.listener[0] + shift[0], state.listener[1] + shift[1]],
+          size,
+          SOURCE_MARGIN_CM,
+        ),
+        state.listener[2],
+      ];
       set({
         size,
         walls: recentre(state.walls, state.size, size),
         past: state.past.map((walls) => recentre(walls, state.size, size)),
         future: state.future.map((walls) => recentre(walls, state.size, size)),
         source,
+        listener,
       });
     },
 
@@ -186,6 +199,14 @@ export const useRoom = create<RoomState>()((set, get) => {
           size,
           SOURCE_MARGIN_CM,
         ),
+        listener: [
+          ...clampToDomain(
+            [room.listener[0] + shift[0], room.listener[1] + shift[1]],
+            size,
+            SOURCE_MARGIN_CM,
+          ),
+          room.listener[2],
+        ],
         past: pushHistory(past, walls),
         future: [],
         resetCount: get().resetCount + 1,
@@ -203,6 +224,14 @@ export const useRoom = create<RoomState>()((set, get) => {
     },
 
     moveSource: (p) => set({ source: clampToDomain(p, get().size, SOURCE_MARGIN_CM) }),
+    moveListener: (p) => {
+      const [x, y] = clampToDomain(p, get().size, SOURCE_MARGIN_CM);
+      set({ listener: [x, y, get().listener[2]] });
+    },
+    turnListener: (angle) => {
+      const [x, y] = get().listener;
+      set({ listener: [x, y, Math.round(((angle % 360) + 540) % 360) - 180] });
+    },
     clap: (at, byVisitor = false) => {
       const state = get();
       set({

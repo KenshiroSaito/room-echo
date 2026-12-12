@@ -166,6 +166,8 @@ export class GpuSim implements Sim {
   private readonly stepInts = new Int32Array(this.stepData);
   private readonly stepFloats = new Float32Array(this.stepData);
   private readonly recordCapacity: number;
+  /** The step at which the recording starts. */
+  private recordFrom = 0;
   private source: Point;
   private destroyed = false;
 
@@ -292,7 +294,8 @@ export class GpuSim implements Sim {
       stepInts[at] = this.source.x;
       stepInts[at + 1] = this.source.y;
       stepFloats[at + 2] = source && j < source.length ? source[j] : 0;
-      stepInts[at + 3] = step < this.recordCapacity ? step : -1;
+      const recordIndex = step - this.recordFrom;
+      stepInts[at + 3] = recordIndex >= 0 && recordIndex < this.recordCapacity ? recordIndex : -1;
     }
     this.device.queue.writeBuffer(this.stepParams, 0, this.stepData, 0, steps * STEP_SLOT_BYTES);
 
@@ -437,13 +440,13 @@ export class GpuSim implements Sim {
     this.device.queue.submit([encoder.finish()]);
   }
 
-  private async read(buffer: GPUBuffer, bytes: number): Promise<Float32Array> {
+  private async read(buffer: GPUBuffer, bytes: number, offset = 0): Promise<Float32Array> {
     const staging = this.device.createBuffer({
       size: bytes,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
     });
     const encoder = this.device.createCommandEncoder();
-    encoder.copyBufferToBuffer(buffer, 0, staging, 0, bytes);
+    encoder.copyBufferToBuffer(buffer, offset, staging, 0, bytes);
     this.device.queue.submit([encoder.finish()]);
     await staging.mapAsync(GPUMapMode.READ);
     const data = new Float32Array(staging.getMappedRange().slice(0));
@@ -452,12 +455,25 @@ export class GpuSim implements Sim {
     return data;
   }
 
-  async readRecording(): Promise<[Float32Array, Float32Array]> {
-    const n = Math.min(this.stepCount, this.recordCapacity);
+  setProbes(probes: [Point, Point]): void {
+    const data = new Int32Array([probes[0].x, probes[0].y, probes[1].x, probes[1].y]);
+    this.device.queue.writeBuffer(this.params, 16, data);
+  }
+
+  startRecording(): void {
+    this.recordFrom = this.stepCount;
+  }
+
+  get recordedSteps(): number {
+    return Math.min(Math.max(0, this.stepCount - this.recordFrom), this.recordCapacity);
+  }
+
+  async readRecording(from = 0): Promise<[Float32Array, Float32Array]> {
+    const n = Math.max(0, this.recordedSteps - from);
     const a = new Float32Array(n);
     const b = new Float32Array(n);
     if (n === 0) return [a, b];
-    const data = await this.read(this.recording, n * 8);
+    const data = await this.read(this.recording, n * 8, from * 8);
     for (let i = 0; i < n; i++) {
       a[i] = data[2 * i];
       b[i] = data[2 * i + 1];

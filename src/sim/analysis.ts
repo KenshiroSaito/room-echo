@@ -1,5 +1,22 @@
 // Small signal-analysis helpers used by the validation scenes (and by ir.ts from M2 on).
 
+/** cos and sin of −2πk/n for k < n/2, one table per FFT length (kept: lengths repeat). */
+const twiddleTables = new Map<number, { cos: Float64Array; sin: Float64Array }>();
+
+function twiddles(n: number): { cos: Float64Array; sin: Float64Array } {
+  let table = twiddleTables.get(n);
+  if (!table) {
+    const half = n >> 1;
+    table = { cos: new Float64Array(half), sin: new Float64Array(half) };
+    for (let k = 0; k < half; k++) {
+      table.cos[k] = Math.cos((-2 * Math.PI * k) / n);
+      table.sin[k] = Math.sin((-2 * Math.PI * k) / n);
+    }
+    twiddleTables.set(n, table);
+  }
+  return table;
+}
+
 /** In-place radix-2 FFT. `re` and `im` must have the same power-of-two length. */
 export function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
@@ -17,13 +34,15 @@ export function fft(re: Float64Array, im: Float64Array): void {
       im[j] = ti;
     }
   }
+  const { cos, sin } = twiddles(n);
   for (let size = 2; size <= n; size <<= 1) {
     const half = size >> 1;
-    const step = (-2 * Math.PI) / size;
+    // The twiddle for k in a block of this size is entry k·(n / size) of the table.
+    const stride = n / size;
     for (let start = 0; start < n; start += size) {
-      for (let k = 0; k < half; k++) {
-        const wr = Math.cos(step * k);
-        const wi = Math.sin(step * k);
+      for (let k = 0, t = 0; k < half; k++, t += stride) {
+        const wr = cos[t];
+        const wi = sin[t];
         const a = start + k;
         const b = a + half;
         const xr = re[b] * wr - im[b] * wi;
@@ -34,6 +53,35 @@ export function fft(re: Float64Array, im: Float64Array): void {
         im[a] += xi;
       }
     }
+  }
+}
+
+/**
+ * Work arrays for the FFT-based helpers, kept by name and length and zeroed on each use.
+ * Allocating megabyte-sized arrays for every call made the browser spend most of a response's
+ * analysis in garbage collection (docs/measurements.md, M2). Callers must not keep the arrays.
+ */
+const workArrays = new Map<string, Float64Array>();
+
+export function workArray(name: string, n: number): Float64Array {
+  const key = `${name}:${n}`;
+  let array = workArrays.get(key);
+  if (array) array.fill(0);
+  else {
+    array = new Float64Array(n);
+    workArrays.set(key, array);
+  }
+  return array;
+}
+
+/** In-place inverse FFT, scaled by 1/n, so that ifft(fft(x)) = x. */
+export function ifft(re: Float64Array, im: Float64Array): void {
+  const n = re.length;
+  for (let i = 0; i < n; i++) im[i] = -im[i];
+  fft(re, im);
+  for (let i = 0; i < n; i++) {
+    re[i] /= n;
+    im[i] = -im[i] / n;
   }
 }
 

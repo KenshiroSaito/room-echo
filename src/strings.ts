@@ -2,6 +2,14 @@
 
 import type { FloorMaterialId, WallMaterialId } from './sim/materials';
 
+/**
+ * Two decimals, rounding halves up. Plain toFixed(2) shows 0.015 as 0.01, because 0.015 is
+ * stored as 0.01499….
+ */
+function twoDecimals(x: number): string {
+  return (Math.round(x * 100 + 1e-6) / 100).toFixed(2);
+}
+
 export const STRINGS = {
   appTitle: 'Room Echo',
 
@@ -26,6 +34,9 @@ export const STRINGS = {
     wall: 'Wall',
     erase: 'Erase',
     source: 'Source',
+    listener: 'Listener',
+    listenerTip:
+      'Listener (L): drag the head to move it, drag its nose to turn it. The two ear dots are where the sound is recorded.',
     undo: 'Undo',
     redo: 'Redo',
     wallTip:
@@ -53,7 +64,9 @@ export const STRINGS = {
     wave: 'Wave',
     energy: 'Energy',
     relief: 'Relief',
-    alpha: (alpha: number) => `α ${alpha.toFixed(2)}`,
+    alpha: (alpha: number) => `α ${twoDecimals(alpha)}`,
+    materialDetail: (alpha: number, reflection: number) =>
+      `α ${twoDecimals(alpha)} · reflects ${Math.round(reflection * 100)}% head-on`,
   },
 
   strip: {
@@ -78,6 +91,52 @@ export const STRINGS = {
     energyTop: '0 dB',
     energyBottom: '−40 dB',
     energyScale: 'Sound energy, relative to the loudest place',
+  },
+
+  listen: {
+    heading: 'Listen',
+    record: 'Listen',
+    recordAgain: 'Record again',
+    recordTip:
+      'Record how this room answers a short pulse at the listener, then play sounds through it.',
+    recording: (percent: number) => `Recording the room… ${percent}%`,
+    analysing: 'Working out the response…',
+    roomChanged: 'The room has changed since this recording. Record again to hear it.',
+    sound: 'Sound',
+    sounds: {
+      clap: 'Clap',
+      snare: 'Snare',
+      voice: 'Voice',
+      guitar: 'Guitar',
+      mic: 'Your mic',
+    },
+    recordMic: 'Record 3 s',
+    recordingMic: 'Recording…',
+    micError: 'The microphone could not be used. Check the browser’s permission for it.',
+    play: 'Play',
+    stop: 'Stop',
+    repeat: 'Repeat',
+    hear: 'Hear',
+    modes: { dry: 'Dry', room: 'This room', snapshot: 'Snapshot' },
+    modeTip:
+      'Dry: the sound 1 m away with no room. This room: through the latest recording. Snapshot: through the saved one.',
+    saveSnapshot: 'Save as snapshot',
+    snapshotSaved: (rt60: string) => `Saved · RT60 ${rt60}`,
+    fillHigh: 'Fill in above 3.5 kHz',
+    fillHighTip:
+      'The grid computes sound up to about 4 kHz. Above that, a synthesized response (direct sound and decaying noise) stands in.',
+  },
+
+  response: {
+    heading: 'Response at the listener',
+    left: 'L',
+    right: 'R',
+    decay: 'Decay',
+    rt60: 'RT60',
+    rt60Value: (seconds: number) => `${seconds.toFixed(2)} s`,
+    noRt60: '—',
+    waitingForRecording: 'Press Listen to record this room',
+    hover: (ms: number, metres: number) => `${ms.toFixed(1)} ms · ${metres.toFixed(2)} m travelled`,
   },
 
   noWebGpu: {

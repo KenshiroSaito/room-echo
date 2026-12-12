@@ -3,8 +3,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Engine } from '../app/engine';
+import { ListeningGraph } from '../audio/engine';
+import { currentGraph } from '../audio/player';
+import { synthesize } from '../audio/sounds';
 import { requestGpu, type GpuContext } from '../gpu/solver';
 import { domainCm } from '../sim/walls';
+import { useListen } from '../state/listen';
 import { useStats } from '../state/stats';
 import { useRoom } from '../state/store';
 import { STRINGS } from '../strings';
@@ -21,6 +25,12 @@ interface TestHooks {
   engine: Engine;
   room: typeof useRoom;
   stats: typeof useStats;
+  listen: typeof useListen;
+  audio: {
+    ListeningGraph: typeof ListeningGraph;
+    synthesize: typeof synthesize;
+    currentGraph: typeof currentGraph;
+  };
 }
 
 declare global {
@@ -56,7 +66,13 @@ function Room({ gpu }: { gpu: GpuContext }) {
     const engine = new Engine(gpu, element);
     engine.start();
     if (new URLSearchParams(location.search).has('test')) {
-      window.__roomEcho = { engine, room: useRoom, stats: useStats };
+      window.__roomEcho = {
+        engine,
+        room: useRoom,
+        stats: useStats,
+        listen: useListen,
+        audio: { ListeningGraph, synthesize, currentGraph },
+      };
     }
     return () => {
       engine.destroy();
@@ -120,6 +136,8 @@ function useKeyboardShortcuts() {
         room.setTool('erase');
       } else if (key === 's') {
         room.setTool('source');
+      } else if (key === 'l') {
+        room.setTool('listener');
       } else if (key === 'c') {
         room.clap(undefined, true);
       } else if (e.key === ' ') {
